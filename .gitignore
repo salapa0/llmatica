@@ -25,7 +25,7 @@ output/
 previews/
 *.litematic
 !examples/*.litematic
-claudematica_out/
+llmatica_out/
 
 # Private local project knowledge + Claude Code instructions (kept local, never committed)
 /.project/
