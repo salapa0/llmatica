@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLMatica: design Minecraft builds with an AI assistant, print them with Litematica</title>
+<meta name="description" content="LLMatica is an open-source MCP server that lets an AI assistant design Minecraft builds on your real terrain and save them as Litematica schematics.">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Pixelify+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --deepslate: #252525;      /* the logo's ground */
+    --gui: #c6c6c6;            /* Minecraft inventory panel */
+    --gui-light: #ffffff;
+    --gui-dark: #555555;
+    --ink: #3f3f3f;            /* GUI text */
+    --ghost: #6fa8ff;          /* Litematica: block still to place */
+    --wrong: #e04646;          /* Litematica: wrong block */
+    --extra: #d45fd4;          /* Litematica: extra block to remove */
+    --grass: #6cbf30;          /* the logo's stripe */
+    --measure: 68ch;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--gui); }
+  body {
+    margin: 0; color: var(--ink); background: var(--gui);
+    font: 400 1.0625rem/1.6 "Atkinson Hyperlegible", system-ui, sans-serif;
+  }
+  a { color: #1f4fa8; text-underline-offset: 2px; }
+  a:hover { color: #0d2f70; }
+  :focus-visible { outline: 3px solid var(--ghost); outline-offset: 3px; }
+  h1, h2, h3 { font-family: "Pixelify Sans", system-ui, sans-serif; font-weight: 700; line-height: 1.1; margin: 0; }
+  code, pre { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .9em; }
+  p { margin: 0 0 1em; }
+
+  /* ---------------- hero: the plot, printed */
+  .hero { background: var(--deepslate); color: #f4f4f4; overflow: hidden; }
+  .hero-inner {
+    max-width: 1120px; margin: 0 auto; padding: 3rem 1.5rem 2rem;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 2rem; align-items: center;
+  }
+  .brand { display: flex; align-items: center; gap: .9rem; margin-bottom: 1.6rem; }
+  .brand img { width: 64px; height: 64px; image-rendering: pixelated; }
+  .brand span { font: 700 1.6rem/1 "Pixelify Sans", sans-serif; letter-spacing: .02em; }
+  .hero h1 { font-size: clamp(2.2rem, 4.6vw, 3.6rem); max-width: 14ch; }
+  .hero .lede { font-size: 1.15rem; color: #d6d6d6; max-width: 46ch; margin: 1.2rem 0 1.8rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .8rem; }
+
+  /* Minecraft-style buttons: grey slab with a bevel */
+  .btn {
+    display: inline-block; padding: .7rem 1.2rem; text-decoration: none; cursor: pointer;
+    font: 500 1.05rem/1 "Pixelify Sans", sans-serif; color: #fff; background: #6f6f6f;
+    border: 2px solid #000; box-shadow: inset 2px 2px 0 #a8a8a8, inset -2px -3px 0 #3c3c3c;
+    text-shadow: 2px 2px 0 #3f3f3f;
+  }
+  .btn:hover { background: #7b86c4; box-shadow: inset 2px 2px 0 #b8c0ee, inset -2px -3px 0 #4a5390; color: #ffffa0; }
+  .btn.primary { background: #4f8a2a; box-shadow: inset 2px 2px 0 #86c55b, inset -2px -3px 0 #2f5617; }
+  .btn.primary:hover { background: #5c9c33; color: #ffffa0; }
+
+  .scene { position: relative; }
+  .scene svg { width: 100%; height: auto; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .9rem; color: #cfcfcf; margin-top: .4rem; }
+  .legend i { display: inline-block; width: .8em; height: .8em; margin-right: .4em; vertical-align: -.05em; border: 1px solid rgba(255,255,255,.5); }
+  .replay {
+    background: none; border: 1px solid #6a6a6a; color: #cfcfcf; font: inherit; font-size: .9rem;
+    padding: .2rem .6rem; cursor: pointer; margin-left: auto;
+  }
+  .replay:hover { color: #fff; border-color: #aaa; }
+
+  /* ---------------- body */
+  main { max-width: 1120px; margin: 0 auto; padding: 3.5rem 1.5rem 2rem; }
+  section { margin-bottom: 4rem; }
+  section > h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); margin-bottom: 1rem; }
+  .prose { max-width: var(--measure); }
+
+  /* an inventory panel: the one container shape on the page */
+  .panel {
+    background: var(--gui); border: 2px solid #000;
+    box-shadow: inset 3px 3px 0 var(--gui-light), inset -3px -3px 0 var(--gui-dark);
+    padding: 1.4rem 1.5rem;
+  }
+  .slot {
+    background: #8b8b8b; color: #fff; border: 0;
+    box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff;
+    padding: .9rem 1rem; margin: .8rem 0 0; line-height: 1.5;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .slot code { color: #fff; font-size: .88rem; }
+
+  .loop { list-style: none; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; counter-reset: step; }
+  .loop li { counter-increment: step; position: relative; padding-top: 2.4rem; }
+  .loop li::before {
+    content: counter(step); position: absolute; top: 0; left: 0;
+    width: 1.9rem; height: 1.9rem; display: grid; place-items: center;
+    font: 700 1.1rem/1 "Pixelify Sans", sans-serif; color: #fff; background: var(--ghost);
+    border: 2px solid #000;
+  }
+  .loop h3 { font-size: 1.2rem; margin-bottom: .4rem; }
+  .loop p { font-size: .98rem; margin: 0; }
+
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .compare figure { margin: 0; }
+  .compare img { width: 100%; height: auto; display: block; border: 2px solid #000; image-rendering: pixelated; background: #fff; }
+  .compare figcaption { font-size: .9rem; margin-top: .4rem; }
+
+  .facts { margin: 0; list-style: none; }
+  .facts li { padding: .7rem 0; border-top: 2px solid #a5a5a5; }
+  .facts li:first-child { border-top: 0; padding-top: 0; }
+  .facts b { color: #1a1a1a; }
+
+  .steps { margin: 0; padding-left: 1.4rem; max-width: 88ch; }  /* wide enough for the config to stay unbroken */
+  .steps > li { margin-bottom: 1.4rem; padding-left: .3rem; }
+  .steps > li::marker { font: 700 1.1rem "Pixelify Sans", sans-serif; }
+
+  footer { background: var(--deepslate); color: #bdbdbd; font-size: .95rem; }
+  footer .inner { max-width: 1120px; margin: 0 auto; padding: 2rem 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; }
+  footer a { color: #e6e6e6; }
+  footer img { width: 32px; height: 32px; image-rendering: pixelated; }
+
+  @media (max-width: 860px) {
+    .hero-inner, .split { grid-template-columns: 1fr; }
+    .loop { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 520px) {
+    .loop, .compare { grid-template-columns: 1fr; }
+    .hero-inner { padding-top: 2rem; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div>
+      <div class="brand"><img src="logo.png" alt="" width="64" height="64"><span>LLMatica</span></div>
+      <h1>Design builds by chatting. Print them with Litematica.</h1>
+      <p class="lede">An open-source MCP server that lets an AI assistant design Minecraft builds on your real
+        terrain, look at them from a player's eyes, and save a schematic you can load, print and build in survival.</p>
+      <div class="actions">
+        <a class="btn primary" href="#install">Install LLMatica</a>
+        <a class="btn" href="https://github.com/salapa0/llmatica">View on GitHub</a>
+      </div>
+    </div>
+    <div class="scene">
+      <svg id="plot" viewBox="0 0 560 400" role="img" aria-label="A small house printed block by block onto a grassy plot, shown as Litematica's blue ghost blocks turning solid"></svg>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background:var(--ghost)"></i>still to place</span>
+        <span><i style="background:var(--wrong)"></i>wrong block</span>
+        <span><i style="background:var(--extra)"></i>extra, remove it</span>
+        <button class="replay" type="button" id="replay">Print again</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section aria-labelledby="loop-h">
+    <h2 id="loop-h">How a build comes together</h2>
+    <p class="prose">You talk. The assistant works the way a builder does, and checks with you at the one choice
+      that matters: which idea to build.</p>
+    <ol class="loop panel">
+      <li><h3>Read the plot</h3><p>Your Litematica capture or a region of your world save. It finds pits, cliffs,
+        caves and where players arrive.</p></li>
+      <li><h3>Sketch options</h3><p>A short brief, a board of real reference builds, and rough block-outs, scored.
+        You pick one.</p></li>
+      <li><h3>Detail and look</h3><p>Walls, roof, windows, a graded path, in your blocks. Then eye-level views,
+        a walk test and a lint pass, fixed before you see it.</p></li>
+      <li><h3>Save and build</h3><p><code>hut_v1.litematic</code> plus a handoff note: where to place it, a
+        shopping list and the build order.</p></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="detail-h" class="split">
+    <div>
+      <h2 id="detail-h">Your blocks, never a preset</h2>
+      <div class="prose">
+        <p>No style comes built in. Every block is one you named, or a mix you asked for. Stair facings, slab
+          halves, log axes and glass pane joins are worked out for you.</p>
+        <p>The detail tools cover frames, recessed windows with shutters and sills, doors with canopies, cornices,
+          pilasters, gable, hip, shed and dormer roofs, weathering, and scattered vines and lanterns.</p>
+      </div>
+    </div>
+    <div class="compare">
+      <figure><img src="detail_before.png" alt="A plain stone box" loading="lazy"><figcaption>A plain box</figcaption></figure>
+      <figure><img src="detail_after.png" alt="The same box with framed walls, windows, a door canopy and a roof" loading="lazy"><figcaption>After the detail passes</figcaption></figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="safe-h" class="split">
+    <div>
+      <h2 id="safe-h">It leaves your world alone</h2>
+      <p class="prose">LLMatica reads, then writes only new files of its own. Here is what that means.</p>
+    </div>
+    <ul class="facts panel">
+      <li><b>Worlds are read from a copy.</b> Region files are copied to a temp folder first, so it works with
+        the game open and never touches your saves.</li>
+      <li><b>Nothing is overwritten.</b> Each save is the next version, <code>gate_v1</code>, <code>gate_v2</code>,
+        in its own folder. Your schematics and mods are never touched.</li>
+      <li><b>Only real blocks.</b> Block ids are checked against your own Minecraft client, with a
+        "did you mean" for typos.</li>
+      <li><b>It looks before it saves.</b> A build on your plot saves only after the assistant has checked
+        its views, unless you tell it to save anyway.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="yours-h" class="split">
+    <div>
+      <h2 id="yours-h">Tune it to your taste</h2>
+      <div class="prose">
+        <p>Do you dig builds into hillsides or set them on top? How wide do you like walkways? One small file
+          in your output folder says it.</p>
+        <p>Corrections you give become rules, quoted in your words, and they come back every time the assistant
+          plans or reviews a build.</p>
+      </div>
+    </div>
+    <div class="panel">
+      <b>preferences.toml</b>
+      <pre class="slot"><code># into, on_top or none
+site_bias = "into"
+# "free" lets it add paths and gardens
+extras = "only_asked"
+walkway_min = 3
+ceiling_min = 3
+path_width = 3
+lint_off = ["pane_corner"]</code></pre>
+    </div>
+  </section>
+
+  <section aria-labelledby="install" id="install-section">
+    <h2 id="install">Install</h2>
+    <p class="prose">You need Minecraft Java 26.3 with Fabric and Litematica 0.29.2, and an MCP client such as
+      Claude Desktop. These steps are for Windows.</p>
+    <ol class="steps">
+      <li>Install <a href="https://docs.astral.sh/uv/">uv</a>. It also fetches Python for you.
+        <pre class="slot"><code>powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</code></pre></li>
+      <li>Get LLMatica.
+        <pre class="slot"><code>git clone https://github.com/salapa0/llmatica $HOME\llmatica</code></pre></li>
+      <li>Add it to your MCP client. In Claude Desktop: Settings, Developer, Edit Config.
+        <pre class="slot"><code>{
+  "mcpServers": {
+    "llmatica": {
+      "command": "uv",
+      "args": ["--directory", "C:\\Users\\you\\llmatica", "run", "llmatica"],
+      "env": { "LLMATICA_SCHEMATICS_DIR": "C:\\path\\to\\.minecraft\\schematics" }
+    }
+  }
+}</code></pre></li>
+      <li>Quit Claude Desktop from the tray, start it again, and ask for a small cottage. Load the saved
+        file from Litematica's Load Schematics menu.</li>
+    </ol>
+    <p class="prose">The <a href="https://github.com/salapa0/llmatica#readme">README</a> has every tool, the
+      settings and troubleshooting.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="inner">
+    <img src="logo.png" alt="" width="32" height="32">
+    <span>LLMatica is free and open source under the <a href="https://github.com/salapa0/llmatica/blob/main/LICENSE">MIT license</a>.</span>
+    <span>Not affiliated with Mojang, Microsoft, Anthropic or the Litematica project.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // An isometric plot: grass terrain stays solid; the house is drawn as Litematica ghost blocks and
+  // "printed" solid one block at a time, bottom up, like the printer mod.
+  const svg = document.getElementById("plot");
+  const NS = "http://www.w3.org/2000/svg";
+  const T = 22;                       // half the width of a block's top face
+  const ox = 280, oy = 120;           // screen position of grid (0,0,0)
+  const iso = (x, y, z) => [ox + (x - z) * T, oy + (x + z) * T / 2 - y * T];
+
+  const shade = (hex, f) => {
+    const n = parseInt(hex.slice(1), 16);
+    const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * f))));
+    return `rgb(${c.join(",")})`;
+  };
+
+  // terrain: a 9x9 plot with a gentle rise at the back
+  const W = 9, L = 9, blocks = [];
+  for (let x = 0; x < W; x++) for (let z = 0; z < L; z++) {
+    const h = (x + z < 4) ? 1 : 0;
+    for (let y = -1; y <= h - 1; y++) blocks.push({ x, y, z, top: y === h - 1 ? "#6cbf30" : "#866043", side: "#866043", solid: true });
+  }
+  // the house: stone base, spruce walls with a glass window and a door gap, a stepped roof
+  const house = [];
+  const add = (x, y, z, c) => house.push({ x, y, z, top: c, side: c });
+  for (let y = 0; y < 3; y++) for (let x = 2; x <= 6; x++) for (let z = 3; z <= 7; z++) {
+    const edge = x === 2 || x === 6 || z === 3 || z === 7;
+    if (!edge) continue;
+    if (z === 7 && x === 4 && y < 2) continue;                 // the door
+    const c = y === 0 ? "#7f7f7f" : (y === 1 && (x === 3 || x === 5) && z === 7) ? "#a8d8f0" : "#6b4d2e";
+    add(x, y, z, c);
+  }
+  for (let x = 1; x <= 7; x++) for (let z = 2; z <= 8; z++) add(x, 3, z, "#5a3d22");
+  for (let x = 2; x <= 6; x++) for (let z = 3; z <= 7; z++) add(x, 4, z, "#5a3d22");
+  for (let x = 3; x <= 5; x++) for (let z = 4; z <= 6; z++) add(x, 5, z, "#4a3019");
+  house.forEach(b => { b.y += 0; });
+
+  const all = blocks.concat(house);
+  all.sort((a, b) => (a.x + a.z + a.y * 0.01) - (b.x + b.z + b.y * 0.01) || a.y - b.y);
+
+  const faceSets = new Map();
+  for (const b of all) {
+    const g = document.createElementNS(NS, "g");
+    const [px, py] = iso(b.x, b.y + 1, b.z);
+    const top = [[px, py], [px + T, py + T / 2], [px, py + T], [px - T, py + T / 2]];
+    const left = [[px - T, py + T / 2], [px, py + T], [px, py + 2 * T], [px - T, py + 1.5 * T]];
+    const right = [[px, py + T], [px + T, py + T / 2], [px + T, py + 1.5 * T], [px, py + 2 * T]];
+    const faces = [[top, b.top, 1], [left, b.side, 0.78], [right, b.side, 0.62]].map(([pts, col, f]) => {
+      const p = document.createElementNS(NS, "polygon");
+      p.setAttribute("points", pts.map(q => q.join(",")).join(" "));
+      p.dataset.solid = shade(col, f);
+      p.setAttribute("stroke-linejoin", "round");
+      g.appendChild(p);
+      return p;
+    });
+    svg.appendChild(g);
+    faceSets.set(b, faces);
+  }
+
+  const ghost = (b) => faceSets.get(b).forEach((p, i) => {
+    p.setAttribute("fill", `rgba(111,168,255,${[0.42, 0.3, 0.22][i]})`);
+    p.setAttribute("stroke", "rgba(170,205,255,.85)"); p.setAttribute("stroke-width", "1");
+  });
+  const place = (b) => faceSets.get(b).forEach(p => {
+    p.setAttribute("fill", p.dataset.solid); p.setAttribute("stroke", "rgba(0,0,0,.25)"); p.setAttribute("stroke-width", "1");
+  });
+
+  blocks.forEach(place);
+  const order = house.slice().sort((a, b) => a.y - b.y || (a.x + a.z) - (b.x + b.z));
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let timer = null;
+
+  function print() {
+    clearInterval(timer);
+    if (still) { house.forEach(place); return; }
+    house.forEach(ghost);
+    let i = 0;
+    timer = setInterval(() => {
+      if (i >= order.length) { clearInterval(timer); return; }
+      for (let k = 0; k < 3 && i < order.length; k++) place(order[i++]);
+    }, 45);
+  }
+  document.getElementById("replay").addEventListener("click", print);
+  if (still) house.forEach(place); else { house.forEach(ghost); setTimeout(print, 600); }
+})();
+</script>
+</body>
+</html>

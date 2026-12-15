@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated output (keep small examples in examples/)
+output/
+previews/
+*.litematic
+!examples/*.litematic
+claudematica_out/
+
+# Private local project knowledge + Claude Code instructions (kept local, never committed)
+/.project/
+/CLAUDE.md
+
+# Local design notes and plans (kept local, never committed)
+/docs/superpowers/

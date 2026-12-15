@@ -1,0 +1,45 @@
+[project]
+name = "llmatica"
+dynamic = ["version"]
+description = "Claude MCP server for designing Minecraft builds and saving them as Litematica schematics"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.3,<3",
+    "nbtlib>=2,<3",
+    "numpy>=1.26",
+    "pillow>=10",
+]
+
+[project.optional-dependencies]
+# litemapy (GPL-3.0) is only a cross-check in the tests; never imported at runtime
+dev = ["pytest>=8", "ruff", "litemapy==0.11.0b0"]
+# Only needed for worlds saved with the LZ4 region-file-compression option
+lz4 = ["lz4>=4"]
+
+[project.scripts]
+llmatica = "llmatica.server:main"
+claudematica = "llmatica.server:main"  # the 1.x command, so existing Claude Desktop configs keep working
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = {attr = "llmatica.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E741"]
